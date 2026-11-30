@@ -456,7 +456,7 @@ static const QMap<ChiakiVideoResolutionPreset, QString> resolutions = {
 
 static const ChiakiVideoResolutionPreset resolution_default_ps4 = CHIAKI_VIDEO_RESOLUTION_PRESET_720p;
 static const ChiakiVideoResolutionPreset resolution_default_ps5_local = CHIAKI_VIDEO_RESOLUTION_PRESET_1080p;
-static const ChiakiVideoResolutionPreset resolution_default_ps5_remote = CHIAKI_VIDEO_RESOLUTION_PRESET_720p;
+static const ChiakiVideoResolutionPreset resolution_default_ps5_remote = CHIAKI_VIDEO_RESOLUTION_PRESET_1080p;
 
 ChiakiVideoResolutionPreset Settings::GetResolutionLocalPS4() const
 {
@@ -570,7 +570,8 @@ unsigned int Settings::GetBitrateLocalPS5() const
 
 unsigned int Settings::GetBitrateRemotePS5() const
 {
-	return settings.value("settings/bitrate_remote_ps5", 0).toUInt();
+	// 20 Mbps default for 1080p/60 over the internet (0 would fall back to the 15 Mbps preset)
+	return settings.value("settings/bitrate_remote_ps5", 20000).toUInt();
 }
 
 void Settings::SetBitrateLocalPS4(unsigned int bitrate)

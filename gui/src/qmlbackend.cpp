@@ -879,7 +879,8 @@ QVariantList QmlBackend::hosts() const
         m["name"] = host.GetName();
         m["duid"] = host.GetDuid();
         m["address"] = "";
-        m["registered"] = true;
+        // PS5 consoles that are only known through PSN may not be registered yet
+        m["registered"] = host.IsPS5() ? settings->GetNicknameRegisteredHostRegistered(host.GetName()) : true;
         m["ps5"] = host.IsPS5();
         out.append(m);
     }
@@ -1815,8 +1816,17 @@ QmlBackend::DisplayServer QmlBackend::displayServerAt(int index) const
                 server.discovered = false;
                 server.psn_host = std::move(psn_host);
                 server.duid = i.key();
-                server.registered = true;
-                server.registered_host = settings->GetNicknameRegisteredHost(server.psn_host.GetName());
+                server.registered = !server.psn_host.IsPS5() || settings->GetNicknameRegisteredHostRegistered(server.psn_host.GetName());
+                if(server.registered)
+                    server.registered_host = settings->GetNicknameRegisteredHost(server.psn_host.GetName());
+                else
+                {
+                    // Not registered yet: prepare what autoRegister()/finishAutoRegister() read
+                    // from discovery_host, since there is no local discovery result for this console.
+                    server.discovery_host.ps5 = true;
+                    server.discovery_host.target = CHIAKI_TARGET_PS5_1;
+                    server.discovery_host.host_name = server.psn_host.GetName();
+                }
                 return server;
             }
             j++;
@@ -2632,7 +2642,9 @@ void QmlBackend::updatePsnHostsThread()
         PsnHost psn_host(duid, name, ps5);
         if(!psn_nickname_hosts.contains(name))
             psn_nickname_hosts.insert(name, psn_host);
-	    if(!psn_hosts.contains(duid) && settings->GetNicknameRegisteredHostRegistered(name))
+	    // Also list PS5 consoles that were never registered locally, so they can be
+	    // registered over PSN (see QmlBackend::autoRegister) without being on the home network.
+	    if(!psn_hosts.contains(duid))
 		    psn_hosts.insert(duid, psn_host);
     }
     QByteArray duid_bytes(32, 'A');
