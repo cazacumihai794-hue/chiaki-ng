@@ -15,7 +15,6 @@ jobs:
       CXX: clang-cl.exe
       VULKAN_SDK: C:\VulkanSDK\
       triplet: x64-windows
-      vcpkg_baseline: 42bb0d9e8d4cf33485afb9ee2229150f79f61a1f
       dep_folder: deps
       libplacebo_tag: v7.387.0
       sdl2_compat_tag: 2.32.74
@@ -36,6 +35,17 @@ jobs:
       - name: Set vcpkg installed dir
         run: |
           echo "VCPKG_INSTALLED_DIR=${{ github.workspace }}\build\vcpkg_installed" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      # The old pinned vcpkg commit referenced an MSYS2 pkgconf package that was removed from all
+      # mirrors (404). Use the latest vcpkg master commit instead; the port versions are still
+      # decided by "builtin-baseline" in vcpkg.json, so the libraries stay the same.
+      - name: Get latest vcpkg commit
+        run: |
+          $line = git ls-remote https://github.com/microsoft/vcpkg.git HEAD
+          if ($LASTEXITCODE -ne 0 -or -not $line) { throw "git ls-remote vcpkg failed" }
+          $sha = ($line -split '\s+')[0]
+          echo "Using vcpkg commit $sha"
+          echo "VCPKG_COMMIT=$sha" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
       - name: Setup Vulkan
         run: |
@@ -159,9 +169,21 @@ jobs:
       - name: Setup vcpkg
         uses: lukka/run-vcpkg@v11
         with:
-          vcpkgGitCommitId: ${{ env.vcpkg_baseline }}
+          vcpkgGitCommitId: ${{ env.VCPKG_COMMIT }}
           runVcpkgInstall: true
           vcpkgJsonGlob: "vcpkg.json"
+
+      # If vcpkg fails, this uploads its logs so the real error can be read.
+      - name: Upload vcpkg logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: vcpkg-logs
+          path: |
+            build/vcpkg_installed/vcpkg/blds/**/*.log
+            vcpkg/buildtrees/**/*.log
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Build libplacebo
         run: |
@@ -255,7 +277,7 @@ jobs:
           path: "scripts/chiaki-ng.iss"
           options: /O+
 
-      - name: Upload chiaki-ng Artifact
+      - name: Upload chiaki-ng Installer Artifact
         uses: actions/upload-artifact@v7
         with:
           name: chiaki-ng-win_x64-VC-installer.zip
