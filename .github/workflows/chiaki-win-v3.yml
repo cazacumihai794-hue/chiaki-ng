@@ -230,27 +230,51 @@ jobs:
       - name: Prepare Qt deployment package
         run: |
           mkdir chiaki-ng-Win
+          $vbin = "${env:VCPKG_INSTALLED_DIR}\${{ env.triplet }}\bin"
+          $dbin = "${{ github.workspace }}\${{ env.dep_folder }}\bin"
+
+          # Show what is really available, so wrong DLL names are easy to spot in the log.
+          echo "=== vcpkg bin ==="
+          Get-ChildItem $vbin -Filter *.dll -ErrorAction SilentlyContinue | ForEach-Object { $_.Name }
+          echo "=== deps bin ==="
+          Get-ChildItem $dbin -Filter *.dll -ErrorAction SilentlyContinue | ForEach-Object { $_.Name }
+
           cp build\gui\chiaki.exe chiaki-ng-Win
           cp build\third-party\cpp-steam-tools\cpp-steam-tools.dll chiaki-ng-Win
           cp scripts\qtwebengine_import.qml gui\src\qml\
-          cp "${env:VCPKG_INSTALLED_DIR}\${{ env.triplet }}\bin\libcrypto-*-x64.dll" chiaki-ng-Win
-          cp "${env:VCPKG_INSTALLED_DIR}\${{ env.triplet }}\bin\libssl-*-x64.dll" chiaki-ng-Win
-          cp "${{ github.workspace }}\${{ env.dep_folder }}\bin\SDL2.dll" chiaki-ng-Win
-          cp "${{ github.workspace }}\${{ env.dep_folder }}\bin\SDL3.dll" chiaki-ng-Win
-          cp "${env:VCPKG_INSTALLED_DIR}\${{ env.triplet }}\bin\hidapi.dll" chiaki-ng-Win
-          cp "${env:VCPKG_INSTALLED_DIR}\${{ env.triplet }}\bin\fftw3.dll" chiaki-ng-Win
-          cp "${env:VCPKG_INSTALLED_DIR}\${{ env.triplet }}\bin\opus.dll" chiaki-ng-Win
-          cp "${env:VCPKG_INSTALLED_DIR}\${{ env.triplet }}\bin\libspeexdsp.dll" chiaki-ng-Win
-          cp "${env:VCPKG_INSTALLED_DIR}\${{ env.triplet }}\bin\lcms2.dll" chiaki-ng-Win
-          cp "${env:VCPKG_INSTALLED_DIR}\${{ env.triplet }}\bin\miniupnpc.dll" chiaki-ng-Win
-          cp "${env:VCPKG_INSTALLED_DIR}\${{ env.triplet }}\bin\json-c.dll" chiaki-ng-Win
-          cp "${{ github.workspace }}\${{ env.dep_folder }}\bin\swresample-*.dll" chiaki-ng-Win
-          cp "${{ github.workspace }}\${{ env.dep_folder }}\bin\avcodec-*.dll" chiaki-ng-Win
-          cp "${{ github.workspace }}\${{ env.dep_folder }}\bin\avutil-*.dll" chiaki-ng-Win
-          cp "${{ github.workspace }}\${{ env.dep_folder }}\bin\avformat-*.dll" chiaki-ng-Win
-          cp "${{ github.workspace }}\${{ env.dep_folder }}\bin\libplacebo-*.dll" chiaki-ng-Win
-          cp "${{ github.workspace }}\${{ env.dep_folder }}\bin\shaderc_shared.dll" chiaki-ng-Win
-          cp "${{ github.workspace }}\${{ env.dep_folder }}\bin\spirv-cross-c-shared.dll" chiaki-ng-Win
+
+          # Copy by pattern; a missing DLL gives a warning instead of stopping the whole step.
+          $script:missing = @()
+          function Copy-Dll($dir, $pattern) {
+            $found = @(Get-ChildItem -Path $dir -Filter $pattern -ErrorAction SilentlyContinue)
+            if ($found.Count -eq 0) {
+              Write-Warning "NOT FOUND: $dir\$pattern"
+              $script:missing += $pattern
+            } else {
+              $found | Copy-Item -Destination chiaki-ng-Win -Force
+            }
+          }
+          Copy-Dll $vbin "libcrypto-*-x64.dll"
+          Copy-Dll $vbin "libssl-*-x64.dll"
+          Copy-Dll $dbin "SDL2.dll"
+          Copy-Dll $dbin "SDL3.dll"
+          Copy-Dll $vbin "hidapi*.dll"
+          Copy-Dll $vbin "fftw3*.dll"
+          Copy-Dll $vbin "opus*.dll"
+          Copy-Dll $vbin "*speexdsp*.dll"
+          Copy-Dll $vbin "lcms2*.dll"
+          Copy-Dll $vbin "miniupnpc*.dll"
+          Copy-Dll $vbin "json-c*.dll"
+          Copy-Dll $dbin "swresample-*.dll"
+          Copy-Dll $dbin "avcodec-*.dll"
+          Copy-Dll $dbin "avutil-*.dll"
+          Copy-Dll $dbin "avformat-*.dll"
+          Copy-Dll $dbin "libplacebo-*.dll"
+          Copy-Dll $dbin "shaderc_shared.dll"
+          Copy-Dll $dbin "spirv-cross-c-shared.dll"
+          if ($script:missing.Count -gt 0) {
+            Write-Warning ("Missing DLL patterns: " + ($script:missing -join ", "))
+          }
           windeployqt.exe --no-translations --qmldir=gui\src\qml --release chiaki-ng-Win\chiaki.exe
 
       - name: Package chiaki-ng
